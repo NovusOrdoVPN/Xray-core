@@ -127,11 +127,21 @@ func (t *Handler) HandleConnection(conn net.Conn, destination net.Destination) {
 	// to close, send completion packets back to the network, and cleanup
 	defer conn.Close()
 
+	// The peer may reset the connection between the end of the handshake and
+	// this call. The stack then has no remote address for it (gVisor's
+	// RemoteAddr() answers nil for an endpoint that is no longer connected)
+	// and there is nothing left to serve. DestinationFromAddr panics on a nil
+	// address, and a panic on this goroutine ends the whole process.
+	remoteAddr := conn.RemoteAddr()
+	if remoteAddr == nil {
+		return
+	}
+
 	ctx, cancel := context.WithCancel(t.ctx)
 	defer cancel()
 	ctx = c.ContextWithID(ctx, session.NewID())
 
-	source := net.DestinationFromAddr(conn.RemoteAddr())
+	source := net.DestinationFromAddr(remoteAddr)
 	inbound := session.Inbound{
 		Name:          "tun",
 		Tag:           t.tag,
